@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Todo List Widget</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Nanum Gothic - 깔끔한 고딕체로 변경됨) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 기본 폰트 적용: '나눔고딕' 적용 */
+        body {
+            font-family: 'Nanum Gothic', sans-serif;
+            background-color: #FFEDF6; /* 요청하신 연한 핑크색 배경 */
+        }
+
+        /* 스크롤바 숨기기 (임베드 시 깔끔하게 보이도록) */
+        body::-webkit-scrollbar {
+            display: none;
+        }
+        body {
+            -ms-overflow-style: none; /* IE and Edge */
+            scrollbar-width: none; /* Firefox */
+        }
+
+        /* 완료된 항목 스타일 */
+        .todo-item.completed .todo-text {
+            text-decoration: line-through;
+            color: #9ca3af; /* gray-400 */
+        }
+
+        /* 하트 아이콘 기본 스타일 */
+        .heart-icon {
+            font-size: 1.8rem; /* 폰트를 키워 (1.6rem -> 1.8rem) 통통하게 보이도록 변경 */
+            line-height: 2.2rem; /* 크기에 맞춰 라인 높이 조정 */
+            color: #FFB9DB; /* 요청하신 FFB9DB 색상으로 변경 */
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .heart-icon:hover {
+            transform: scale(1.1);
+        }
+        
+        /* 입력창 플레이스홀더 텍스트 스타일 (폰트 두께를 따름) */
+        #todo-input::placeholder {
+            font-weight: normal; 
+            color: #FFFFFF; /* 흰색으로 변경함 */
+        }
+        
+        /* 시간/날짜가 굵은 글꼴을 유지하도록 별도 설정 (Nanum Gothic Bold) */
+        #clock-widget {
+            font-weight: 800; /* Nanum Gothic Extra Bold */
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- iMac 웹 창 스타일 컨테이너 -->
+    <div class="max-w-sm w-full bg-white rounded-xl shadow-2xl overflow-hidden" style="border: 1px solid #FBCFE8;">
+        
+        <!-- 창 상단 바 (iMac 스타일) -->
+        <div class="h-8 flex items-center px-3 bg-gray-100 border-b border-gray-200">
+            <div class="flex space-x-2">
+                <div class="w-3 h-3 rounded-full bg-red-400"></div>
+                <div class="w-3 h-3 rounded-full bg-yellow-400"></div>
+                <div class="w-3 h-3 rounded-full bg-green-400"></div>
+            </div>
+        </div>
+
+        <!-- 실제 콘텐츠 영역 -->
+        <div class="p-5">
+            
+            <!-- 날짜 및 시간 위젯 -->
+            <div id="clock-widget" class="text-center mb-4">
+                <div id="date-display" class="text-lg p-1 rounded-lg font-bold text-gray-800"></div>
+                <div id="time-display" class="text-4xl font-bold text-gray-800"></div>
+            </div>
+
+            <!-- 투두 추가 입력창 -->
+            <div class="flex items-center mb-4 p-2 rounded-lg" style="background-color: #FEE7F2;">
+                <input type="text" id="todo-input" 
+                       placeholder="오늘의 할일໕꒱" 
+                       class="flex-grow w-full px-2 py-1 text-gray-700 bg-transparent focus:outline-none focus:ring-0">
+                
+                <!-- 추가 버튼 (배경 투명, 글자색 흰색) -->
+                <button id="add-button" 
+                        class="px-2 py-1 bg-transparent text-2xl font-bold focus:outline-none transition-colors"
+                        style="color: #FFFFFF;">
+                    ★
+                </button>
+            </div>
+
+            <!-- 투두 리스트 -->
+            <ul id="todo-list" class="space-y-2 max-h-60 overflow-y-auto">
+                <!-- JavaScript로 항목이 채워집니다 -->
+            </ul>
+
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM 요소 선택
+            const dateDisplay = document.getElementById('date-display');
+            const timeDisplay = document.getElementById('time-display');
+            const todoInput = document.getElementById('todo-input');
+            const addButton = document.getElementById('add-button');
+            const todoList = document.getElementById('todo-list');
+
+            let todos = []; // 투두 목록을 저장할 배열
+            const TODOS_KEY = 'todos';
+            const LAST_VISIT_KEY = 'lastVisit';
+
+            // --- 1. 날짜/시간 위젯 기능 ---
+            function updateClock() {
+                const now = new Date();
+                
+                // 날짜 포맷 (YYYY.MM.DD 요일)
+                const dateOptions = { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' };
+                dateDisplay.textContent = now.toLocaleDateString('ko-KR', dateOptions);
+
+                // 시간 포맷 (HH:MM:SS)
+                const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+                timeDisplay.textContent = now.toLocaleTimeString('ko-KR', timeOptions);
+            }
+            updateClock(); // 즉시 실행
+            setInterval(updateClock, 1000); // 1초마다 업데이트
+
+            // --- 2. 하루 지나면 리셋하는 기능 ---
+            function checkDailyReset() {
+                // today를 YYYY-MM-DD 형식으로 통일하여 비교 (로컬 날짜 설정 변경에 덜 민감하도록)
+                const today = new Date().toISOString().slice(0, 10);
+                const lastVisit = localStorage.getItem(LAST_VISIT_KEY);
+
+                if (today !== lastVisit) {
+                    // 날짜가 다르면, 투두 리스트를 비우고 오늘 날짜로 저장
+                    localStorage.setItem(TODOS_KEY, '[]');
+                    localStorage.setItem(LAST_VISIT_KEY, today);
+                    todos = []; // 메모리의 배열도 비움
+                    console.log('하루가 지나 투두 리스트가 리셋되었습니다.');
+                }
+            }
+
+            // --- 3. 투두 관련 기능 ---
+
+            // 로컬 스토리지에서 투두 불러오기
+            function loadTodos() {
+                checkDailyReset(); // 불러오기 전에 리셋 여부 확인
+                const savedTodos = localStorage.getItem(TODOS_KEY);
+                if (savedTodos) {
+                    todos = JSON.parse(savedTodos);
+                }
+                renderTodos();
+            }
+
+            // 로컬 스토리지에 투두 저장하기
+            function saveTodos() {
+                localStorage.setItem(TODOS_KEY, JSON.stringify(todos));
+            }
+
+            // 투두 리스트를 화면에 그리기 (완료 항목 하단 정렬)
+            function renderTodos() {
+                todoList.innerHTML = ''; // 목록 비우기
+
+                // 인덱스 정보와 함께 새 배열 생성
+                const indexedTodos = todos.map((todo, index) => ({
+                    ...todo,
+                    originalIndex: index 
+                }));
+
+                // 정렬: 완료된 항목(completed: true)이 아래로 가도록
+                const sortedTodos = indexedTodos.sort((a, b) => {
+                    // a가 완료, b가 미완료 -> a가 뒤로 (return 1)
+                    if (a.completed && !b.completed) {
+                        return 1;
+                    }
+                    // a가 미완료, b가 완료 -> a가 앞으로 (return -1)
+                    if (!a.completed && b.completed) {
+                        return -1;
+                    }
+                    // 둘 다 같으면 원래 인덱스 순서 유지
+                    return a.originalIndex - b.originalIndex;
+                });
+                
+                sortedTodos.forEach((todo) => { // 정렬된 배열 사용
+                    const li = document.createElement('li');
+                    li.className = 'todo-item flex items-center bg-white p-3 rounded-lg shadow-sm border border-gray-100';
+                    if (todo.completed) {
+                        li.classList.add('completed');
+                    }
+                    li.dataset.index = todo.originalIndex; // 원본 인덱스 저장
+
+                    li.innerHTML = `
+                        <span class="heart-icon toggle-complete">
+                            ${todo.completed ? '♥' : '♡'}
+                        </span>
+                        <span class="todo-text flex-grow ml-3 text-gray-700">${todo.text}</span>
+                    `;
+                    todoList.appendChild(li);
+                });
+            }
+
+            // 투두 추가 함수
+            function addTodo() {
+                const text = todoInput.value.trim();
+                if (text === '') return; // 빈 내용 추가 방지
+
+                const newTodo = {
+                    text: text,
+                    completed: false
+                };
+                todos.push(newTodo);
+                saveTodos();
+                renderTodos();
+                todoInput.value = ''; // 입력창 비우기
+                todoInput.focus();
+            }
+
+            // 투두 완료/미완료 토글
+            function toggleTodo(index) {
+                todos[index].completed = !todos[index].completed;
+                saveTodos();
+                renderTodos();
+            }
+
+            // --- 4. 이벤트 리스너 ---
+
+            // 추가 버튼 클릭
+            addButton.addEventListener('click', addTodo);
+
+            // 엔터 키로 추가
+            todoInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    addTodo();
+                }
+            });
+
+            // 목록 클릭 이벤트 (이벤트 위임)
+            todoList.addEventListener('click', (e) => {
+                // 클릭된 요소가 하트 아이콘인지 확인
+                const target = e.target.closest('.toggle-complete');
+                if (target) {
+                    const li = target.closest('.todo-item');
+                    const index = li.dataset.index;
+                    toggleTodo(index);
+                }
+            });
+
+            // 페이지 로드 시 투두 불러오기
+            loadTodos();
+        });
+    </script>
+</body>
+</html>
